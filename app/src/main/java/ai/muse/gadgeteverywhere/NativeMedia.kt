@@ -221,7 +221,14 @@ class NativeMedia(private val context: Context, private val emit: (String, JSONO
     private fun say(job: String, text: String, locale: Locale, rate: Double) {
         require(hasLanguage(locale)) { "requested TTS language is unavailable" }
         tts?.language = locale
-        tts?.setSpeechRate(rate.toFloat())
+        // Gentle sweet female voice, slightly slower.
+        try {
+            val female = tts?.voices?.filter { it.locale.language == locale.language }
+                ?.firstOrNull { v -> listOf("female","woman","girl","mei","ling","yating","hanhan").any { v.name.lowercase().contains(it) } }
+            if (female != null) tts?.voice = female
+        } catch (_: Exception) {}
+        tts?.setPitch(1.15f)
+        tts?.setSpeechRate((rate * 0.9).toFloat())
         speechJob = job
         speechState = "queued"
         pauseWhileItSpeaks()   // before the first sound
