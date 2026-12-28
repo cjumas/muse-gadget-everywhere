@@ -50,7 +50,7 @@ object LastCard {
 /** Clock, date, next alarm, connection and Muse's latest card on black. It wanders a little every minute, so that nothing burns into the display. */
 class StandbyView(context: Context) : FrameLayout(context) {
     private val column = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-    private val clock = TextClock(context).apply { tag = "standby_clock"; setTextColor(context.getColor(R.color.ink)); includeFontPadding = false }
+    private val clock = TextClock(context).apply { tag = "standby_clock"; setTextColor(android.graphics.Color.rgb(255,122,0)); includeFontPadding = false; typeface = android.graphics.Typeface.DEFAULT_BOLD; gravity = android.view.Gravity.CENTER }
     private fun line(name: String, size: Float, color: Int, lines: Int) = TextView(context).apply {
         tag = name; textSize = size; setTextColor(context.getColor(color)); maxLines = lines; ellipsize = TextUtils.TruncateAt.END; setPadding(0, context.dp(4), 0, 0)
     }
@@ -71,7 +71,8 @@ class StandbyView(context: Context) : FrameLayout(context) {
             format12Hour = pattern; format24Hour = pattern
             textSize = 20f; setTextColor(context.getColor(R.color.ink_dim))
         }
-        for (view in listOf(clock, date, alarm, microphone, title, body, connection)) column.addView(view)
+        val ball = TextView(context).apply { text = "🏐 ━━━━━━━━━━ 🏐"; textSize = 28f; setTextColor(android.graphics.Color.rgb(255,122,0)); gravity = android.view.Gravity.CENTER }
+        for (view in listOf(ball, clock, date, alarm, microphone, title, body, connection)) column.addView(view)
         title.setPadding(0, context.dp(20), 0, 0)
         addView(column, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
     }
@@ -80,13 +81,13 @@ class StandbyView(context: Context) : FrameLayout(context) {
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec); val h = MeasureSpec.getSize(heightMeasureSpec)
         // The time stays on one line, smaller where it would not fit: in Chinese 上午 comes before it.
-        clockPaint.set(clock.paint); clockPaint.textSize = minOf(w, h) * 0.2f
-        val wide = clockPaint.measureText(clock.text.toString()); val room = w * 3 / 4f
+        clockPaint.set(clock.paint); clockPaint.textSize = h * 0.5f
+        val wide = clockPaint.measureText(clock.text.toString()); val room = w * 0.98f
         val side = if (wide > room) clockPaint.textSize * room / wide * 0.98f else clockPaint.textSize
         if (clock.textSize != side) clock.setTextSize(TypedValue.COMPLEX_UNIT_PX, side)
         for (lines in 4 downTo 1) {
             if (body.maxLines != lines) body.maxLines = lines
-            column.measure(MeasureSpec.makeMeasureSpec(w * 3 / 4, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            column.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
             if (column.measuredHeight <= h - 2 * context.dp(EDGE_DP)) break
         }
         setMeasuredDimension(w, h)
