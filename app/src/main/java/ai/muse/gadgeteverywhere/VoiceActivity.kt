@@ -12,8 +12,6 @@ import android.speech.SpeechRecognizer
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.TextView
-import android.location.LocationManager
-import android.content.Context
 import org.json.JSONObject
 
 /** User-initiated speech input, with explicit local processing and send actions. */
@@ -64,7 +62,7 @@ class VoiceActivity : Activity(), RecognitionListener {
                     isEnabled = false
                     status.setText(R.string.chat_answering)
                     DeviceBridge.current?.emit("voice.text", JSONObject().put("text", forScenes(text)))
-                    ChatClient.send(this@VoiceActivity, text + gpsSuffix(), null, null) { result ->
+                    ChatClient.send(this@VoiceActivity, text, null, null) { result ->
                         isEnabled = true
                         if (isDestroyed) return@send
                         status.text = if (result.optBoolean("ok")) ChatClient.replyText(result).ifBlank { getString(R.string.chat_no_reply) }
@@ -84,7 +82,6 @@ class VoiceActivity : Activity(), RecognitionListener {
                 } else status.setText(R.string.voice_local_commands)
             }
         })
-        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), 2)
         setContentView(scroll)
         listen.requestFocus()   // with a remote; the text field above it is for corrections
     }
@@ -166,18 +163,6 @@ class VoiceActivity : Activity(), RecognitionListener {
     override fun onStop() { giveUpStart(); recognizer?.cancel(); ended(); super.onStop() }
     override fun onDestroy() { recognizer?.destroy(); super.onDestroy() }
 
-    private fun gpsSuffix(): String {
-        return try {
-            if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED &&
-                checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) ""
-            else {
-                val lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
-                val loc = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER)
-                    .firstNotNullOfOrNull { try { lm.getLastKnownLocation(it) } catch (_: Exception) { null } }
-                if (loc == null) "" else " [GPS:%.6f,%.6f]".format(loc.latitude, loc.longitude)
-            }
-        } catch (_: Exception) { "" }
-    }
     /** Scenes can answer a sent message at once, before Muse does. An event carries at most 8 KiB, and here up to 6 bytes a character. */
     private fun forScenes(text: String) = text.take(1000).let { if (it.last().isHighSurrogate()) it.dropLast(1) else it }
 }
