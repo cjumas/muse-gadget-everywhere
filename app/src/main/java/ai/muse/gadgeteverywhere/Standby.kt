@@ -18,6 +18,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextClock
 import android.widget.TextView
+import android.widget.ImageView
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -96,18 +97,18 @@ class StandbyView(context: Context) : FrameLayout(context) {
         setLineSpacing(0f, 0.92f)
         layoutParams = LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
     }
-    private val hour = bigClock("standby_hour", "HH", Color.WHITE)
-    private val minute = bigClock("standby_minute", "mm", orange)
+    private val hour = bigClock("standby_hour", "HH:mm", Color.rgb(30,34,48))
+    private val minute = bigClock("standby_minute", "", orange).apply{visibility=View.GONE}
     private val date = TextClock(context).apply {
         val pattern = DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEEMMMMd")
         format12Hour = pattern; format24Hour = pattern
-        textSize = 24f; setTextColor(Color.rgb(232, 232, 232)); gravity = Gravity.CENTER
+        textSize = 20f; setTextColor(Color.rgb(90,95,110)); gravity = Gravity.CENTER
         typeface = Typeface.DEFAULT_BOLD; setPadding(0, context.dp(12), 0, 0)
         layoutParams = LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
     }
     private fun card(tagName: String, heading: String): Pair<View, TextView> {
         val content = TextView(context).apply {
-            tag = tagName; textSize = 21f; setTextColor(Color.WHITE)
+            tag = tagName; textSize = 21f; setTextColor(Color.rgb(30,34,48))
             maxLines = 3; ellipsize = TextUtils.TruncateAt.END
             setLineSpacing(0f, 1.15f); setPadding(0, context.dp(4), 0, 0)
         }
@@ -117,8 +118,8 @@ class StandbyView(context: Context) : FrameLayout(context) {
             setPadding(context.dp(18), context.dp(10), context.dp(18), context.dp(10))
             background = GradientDrawable().apply {
                 cornerRadius = context.dp(16).toFloat()
-                setColor(Color.rgb(22, 22, 26))
-                setStroke(context.dp(1), Color.rgb(44, 44, 50))
+                setColor(Color.WHITE)
+                setStroke(context.dp(1), Color.rgb(230,230,235))
             }
             addView(TextView(context).apply {
                 text = heading; textSize = 15f; setTextColor(orange)
@@ -131,9 +132,10 @@ class StandbyView(context: Context) : FrameLayout(context) {
         }
         return box to content
     }
-    private val weatherCard = card("standby_weather", "天氣 WEATHER")
-    private val scheduleCard = card("standby_schedule", "今日行程 SCHEDULE")
-    private val stocksCard = card("standby_stocks", "股票 STOCKS")
+    private val weatherCard = card("standby_weather", "天氣")
+    private val scheduleCard = card("standby_schedule", "行程")
+    private val stocksCard = card("standby_stocks", "股票")
+    private var carousel: ImageView? = null
     private val footer = TextView(context).apply {
         tag = "standby_connection"; textSize = 13f
         setTextColor(context.getColor(R.color.ink_dim)); gravity = Gravity.CENTER; maxLines = 1
@@ -145,7 +147,7 @@ class StandbyView(context: Context) : FrameLayout(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
     init {
-        setBackgroundColor(Color.rgb(11, 11, 13))
+        setBackgroundColor(Color.WHITE)
         setWillNotDraw(false)
         fun bar(widthDp: Int, heightDp: Int, color: Int, topDp: Int): View = View(context).apply {
             setBackgroundColor(color)
@@ -155,17 +157,35 @@ class StandbyView(context: Context) : FrameLayout(context) {
         }
         val top = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f)
-            addView(bar(72, 6, orange, 0))
+            layoutParams = LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 0.8f)
+            addView(date)
             addView(hour)
             addView(bar(120, 4, Color.WHITE, 8))
             addView(minute)
-            addView(date)
+        }
+        val widgets = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, context.dp(110))
+            listOf(weatherCard.first, scheduleCard.first, stocksCard.first).forEach {
+                it.layoutParams = LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1f).apply{ setMargins(context.dp(4),0,context.dp(4),context.dp(8)) }
+                addView(it)
+            }
+        }
+        val image = ImageView(context).apply {
+            tag = "standby_carousel"; scaleType = ImageView.ScaleType.CENTER_CROP
+            layoutParams = LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f)
+        }
+        carousel = image
+        val funcs = TextView(context).apply {
+            text = "待機畫面　語音對話　天氣　行程　股票　鬧鐘　設定"
+            textSize = 15f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            setBackgroundColor(Color.rgb(18,18,22)); setPadding(0, context.dp(14), 0, context.dp(14))
+            layoutParams = LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
         }
         val bottom = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f)
-            addView(weatherCard.first); addView(scheduleCard.first); addView(stocksCard.first)
+            layoutParams = LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 2.2f)
+            addView(widgets); addView(image); addView(funcs)
         }
         column.addView(top); column.addView(bottom); column.addView(footer)
         addView(column, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
@@ -196,9 +216,9 @@ class StandbyView(context: Context) : FrameLayout(context) {
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec); val h = MeasureSpec.getSize(heightMeasureSpec)
         // Two lines inside the top half: each ~19% of the height, date and rules fill the rest.
-        var size = h * 0.19f
+        var size = h * 0.11f
         val probe = android.text.TextPaint().apply { typeface = Typeface.DEFAULT_BOLD; textSize = size }
-        val wide = probe.measureText("88"); val room = w * 0.84f
+        val wide = probe.measureText("88:88"); val room = w * 0.84f
         if (wide > room) size *= room / wide
         if (hour.textSize != size) {
             hour.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
@@ -233,6 +253,9 @@ class StandbyView(context: Context) : FrameLayout(context) {
             mic,
             context.getString(GadgetService.stateLabel(DeviceBridge.current?.connection?.optString("state") ?: GadgetService.lastState))
         ).joinToString(" · "))
+        val imgs = intArrayOf(R.drawable.standby_1,R.drawable.standby_2,R.drawable.standby_3,R.drawable.standby_4,R.drawable.standby_5,R.drawable.standby_6,R.drawable.standby_7,R.drawable.standby_8,R.drawable.standby_9,R.drawable.standby_10)
+        val idx = ((System.currentTimeMillis() / 600_000) % 10).toInt()
+        if (carousel?.tag != idx) { carousel?.tag = idx; carousel?.setImageResource(imgs[idx]) }
         val minuteOfDay = System.currentTimeMillis() / 60_000
         column.translationX = ((minuteOfDay % 5) - 2).toFloat() * context.dp(2)
         column.translationY = (((minuteOfDay / 5) % 5) - 2).toFloat() * context.dp(2)
