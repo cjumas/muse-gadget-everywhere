@@ -18,6 +18,13 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextClock
 import android.widget.TextView
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
 import ai.muse.gadgeteverywhere.Ui.dp
 import org.json.JSONObject
 import java.util.Locale
@@ -47,95 +54,188 @@ object LastCard {
     }
 }
 
-/** Clock, date, next alarm, connection and Muse's latest card on black. It wanders a little every minute, so that nothing burns into the display. */
-class StandbyView(context: Context) : FrameLayout(context) {
-    private val column = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-    private val clock = TextClock(context).apply { tag = "standby_clock"; setTextColor(android.graphics.Color.rgb(255,122,0)); includeFontPadding = false; typeface = android.graphics.Typeface.DEFAULT_BOLD; gravity = android.view.Gravity.CENTER }
-    private fun line(name: String, size: Float, color: Int, lines: Int) = TextView(context).apply {
-        tag = name; textSize = size; setTextColor(context.getColor(color)); maxLines = lines; ellipsize = TextUtils.TruncateAt.END; setPadding(0, context.dp(4), 0, 0)
+/** Updatable standby info blocks. Muse can fill these via a card whose text has
+ *  lines starting with 天氣： / 行程： / 股票：, or code can call update(). Placeholders until then. */
+object StandbyInfo {
+    @Volatile var weather: String = "--°C · 降雨 --%\n等待天氣更新"
+    @Volatile var schedule: String = "等待行程更新"
+    @Volatile var stocks: String = "等待股票更新"
+    fun update(weather: String? = null, schedule: String? = null, stocks: String? = null) {
+        weather?.let { this.weather = it }
+        schedule?.let { this.schedule = it }
+        stocks?.let { this.stocks = it }
     }
-    private val alarm = line("standby_alarm", 18f, R.color.ink_dim, 1)
-    private val connection = line("standby_connection", 14f, R.color.ink_dim, 1)
-    /** This hides the notification, and a screen saver also the sign that a TV shows while Hey Muse listens, so an open microphone is told here. */
-    private val microphone = line("standby_microphone", 16f, R.color.accent, 1)
-    private val title = line("standby_title", 20f, R.color.ink, 1)
-    private val body = line("standby_text", 18f, R.color.ink, 4)
+    /** Parse "天氣：... / 行程：... / 股票：..." lines from a card; returns true if any matched. */
+    fun absorb(text: String): Boolean {
+        var hit = false
+        for (raw in text.lines()) {
+            val line = raw.trim()
+            when {
+                line.startsWith("天氣：") || line.startsWith("天氣:") -> { weather = line.substring(3).trim(); hit = true }
+                line.startsWith("行程：") || line.startsWith("行程:") -> { schedule = line.substring(3).trim(); hit = true }
+                line.startsWith("股票：") || line.startsWith("股票:") -> { stocks = line.substring(3).trim(); hit = true }
+            }
+        }
+        return hit
+    }
+}
+
+/** Top half: huge two-line clock HH over MM plus date. Bottom half: weather / schedule / stocks cards.
+ *  Black with orange-white volleyball styling, no emoji. */
+class StandbyView(context: Context) : FrameLayout(context) {
+    private val orange = Color.rgb(255, 122, 0)
+    private val column = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(context.dp(20), context.dp(16), context.dp(20), context.dp(52))
+    }
+    private fun bigClock(name: String, pattern: String, color: Int) = TextClock(context).apply {
+        tag = name
+        format12Hour = pattern; format24Hour = pattern
+        setTextColor(color); includeFontPadding = false
+        typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER
+        setLineSpacing(0f, 0.92f)
+        layoutParams = LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+    }
+    private val hour = bigClock("standby_hour", "HH", Color.WHITE)
+    private val minute = bigClock("standby_minute", "mm", orange)
+    private val date = TextClock(context).apply {
+        val pattern = DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEEMMMMd")
+        format12Hour = pattern; format24Hour = pattern
+        textSize = 24f; setTextColor(Color.rgb(232, 232, 232)); gravity = Gravity.CENTER
+        typeface = Typeface.DEFAULT_BOLD; setPadding(0, context.dp(12), 0, 0)
+        layoutParams = LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+    }
+    private fun card(tagName: String, heading: String): Pair<View, TextView> {
+        val content = TextView(context).apply {
+            tag = tagName; textSize = 21f; setTextColor(Color.WHITE)
+            maxLines = 3; ellipsize = TextUtils.TruncateAt.END
+            setLineSpacing(0f, 1.15f); setPadding(0, context.dp(4), 0, 0)
+        }
+        val box = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(context.dp(18), context.dp(10), context.dp(18), context.dp(10))
+            background = GradientDrawable().apply {
+                cornerRadius = context.dp(16).toFloat()
+                setColor(Color.rgb(22, 22, 26))
+                setStroke(context.dp(1), Color.rgb(44, 44, 50))
+            }
+            addView(TextView(context).apply {
+                text = heading; textSize = 15f; setTextColor(orange)
+                typeface = Typeface.DEFAULT_BOLD; letterSpacing = 0.18f
+            })
+            addView(content)
+            layoutParams = LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f).apply {
+                bottomMargin = context.dp(10)
+            }
+        }
+        return box to content
+    }
+    private val weatherCard = card("standby_weather", "天氣 WEATHER")
+    private val scheduleCard = card("standby_schedule", "今日行程 SCHEDULE")
+    private val stocksCard = card("standby_stocks", "股票 STOCKS")
+    private val footer = TextView(context).apply {
+        tag = "standby_connection"; textSize = 13f
+        setTextColor(context.getColor(R.color.ink_dim)); gravity = Gravity.CENTER; maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+        layoutParams = LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+    }
     private val observer: () -> Unit = { refresh() }
-    private val clockPaint = android.text.TextPaint()
     private val tick = object : Runnable { override fun run() { refresh(); postDelayed(this, 5000) } }
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
     init {
-        setBackgroundColor(android.graphics.Color.BLACK)
-        val date = TextClock(context).apply {
-            val pattern = DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEEMMMMd")
-            format12Hour = pattern; format24Hour = pattern
-            textSize = 20f; setTextColor(context.getColor(R.color.ink_dim))
+        setBackgroundColor(Color.rgb(11, 11, 13))
+        setWillNotDraw(false)
+        fun bar(widthDp: Int, heightDp: Int, color: Int, topDp: Int): View = View(context).apply {
+            setBackgroundColor(color)
+            layoutParams = LinearLayout.LayoutParams(context.dp(widthDp), context.dp(heightDp)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL; topMargin = context.dp(topDp)
+            }
         }
-        val ball = TextView(context).apply { text = "🏐 ━━━━━━━━━━ 🏐"; textSize = 28f; setTextColor(android.graphics.Color.rgb(255,122,0)); gravity = android.view.Gravity.CENTER }
-        for (view in listOf(ball, clock, date, alarm, microphone, title, body, connection)) column.addView(view)
-        title.setPadding(0, context.dp(20), 0, 0)
-        addView(column, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        val top = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f)
+            addView(bar(72, 6, orange, 0))
+            addView(hour)
+            addView(bar(120, 4, Color.WHITE, 8))
+            addView(minute)
+            addView(date)
+        }
+        val bottom = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f)
+            addView(weatherCard.first); addView(scheduleCard.first); addView(stocksCard.first)
+        }
+        column.addView(top); column.addView(bottom); column.addView(footer)
+        addView(column, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     }
 
-    /** At most three quarters of the width, so that it has somewhere to go, and as many lines of the card as the height allows. */
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val w = width.toFloat(); val h = height.toFloat()
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = context.dp(3).toFloat()
+        paint.color = Color.argb(46, 255, 122, 0)
+        val r = w * 0.42f; val cx = w * 1.02f; val cy = -r * 0.35f
+        canvas.drawCircle(cx, cy, r, paint)
+        paint.color = Color.argb(30, 255, 255, 255)
+        canvas.drawArc(cx - r, cy - r * 0.45f, cx + r, cy + r * 1.1f, 15f, 150f, false, paint)
+        canvas.drawArc(cx - r * 1.15f, cy - r, cx + r * 0.35f, cy + r, 40f, 130f, false, paint)
+        paint.style = Paint.Style.FILL
+        paint.color = orange
+        canvas.drawPath(Path().apply {
+            moveTo(0f, h); lineTo(0f, h * 0.965f); lineTo(w, h * 0.905f); lineTo(w, h); close()
+        }, paint)
+        paint.color = Color.WHITE
+        canvas.drawPath(Path().apply {
+            moveTo(0f, h * 0.958f); lineTo(w, h * 0.898f); lineTo(w, h * 0.905f); lineTo(0f, h * 0.965f); close()
+        }, paint)
+    }
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec); val h = MeasureSpec.getSize(heightMeasureSpec)
-        // The time stays on one line, smaller where it would not fit: in Chinese 上午 comes before it.
-        clockPaint.set(clock.paint); clockPaint.textSize = h * 0.5f
-        val wide = clockPaint.measureText(clock.text.toString()); val room = w * 0.98f
-        val side = if (wide > room) clockPaint.textSize * room / wide * 0.98f else clockPaint.textSize
-        if (clock.textSize != side) clock.setTextSize(TypedValue.COMPLEX_UNIT_PX, side)
-        for (lines in 4 downTo 1) {
-            if (body.maxLines != lines) body.maxLines = lines
-            column.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-            if (column.measuredHeight <= h - 2 * context.dp(EDGE_DP)) break
+        // Two lines inside the top half: each ~19% of the height, date and rules fill the rest.
+        var size = h * 0.19f
+        val probe = android.text.TextPaint().apply { typeface = Typeface.DEFAULT_BOLD; textSize = size }
+        val wide = probe.measureText("88"); val room = w * 0.84f
+        if (wide > room) size *= room / wide
+        if (hour.textSize != size) {
+            hour.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
+            minute.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
         }
-        setMeasuredDimension(w, h)
-    }
-
-    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
-        super.onLayout(changed, left, top, right, bottom)
-        place()
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
     override fun onAttachedToWindow() { super.onAttachedToWindow(); WakeWord.observe(observer); CallSession.observe(observer); tick.run() }
     override fun onDetachedFromWindow() { removeCallbacks(tick); WakeWord.unobserve(observer); CallSession.unobserve(observer); super.onDetachedFromWindow() }
 
     internal fun refresh() {
-        fun set(view: TextView, text: String?) {
-            if (view.text.toString() != text.orEmpty()) view.text = text.orEmpty()
-            view.visibility = if (text.isNullOrEmpty()) View.GONE else View.VISIBLE
-        }
-        val locked = Hardware.isLocked(context)   // as a screen saver it also shows then, to anybody
-        set(alarm, Alarms.next(context)?.let {
+        val locked = Hardware.isLocked(context)
+        val card = if (locked) null else LastCard.current(context)
+        if (card != null) StandbyInfo.absorb(card.text)
+        fun set(view: TextView, text: String) { if (view.text.toString() != text) view.text = text }
+        set(weatherCard.second, StandbyInfo.weather)
+        val alarmText = Alarms.next(context)?.let {
             val time = DateUtils.formatDateTime(context, it.at, DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY)
             context.getString(R.string.standby_next, listOf(time, if (locked) "" else it.label).filter { part -> part.isNotEmpty() }.joinToString(" · "))
-        })
-        set(connection, context.getString(GadgetService.stateLabel(DeviceBridge.current?.connection?.optString("state") ?: GadgetService.lastState)))
-        set(microphone, when {
+        }
+        set(scheduleCard.second, listOfNotNull(
+            StandbyInfo.schedule.takeIf { it.isNotBlank() }, alarmText
+        ).joinToString("\n"))
+        set(stocksCard.second, StandbyInfo.stocks)
+        val mic = when {
             CallSession.isLive() -> context.getString(R.string.standby_call)
             WakeWord.sign() == WakeWord.Sign.LISTENING -> context.getString(R.string.wake_listening)
             else -> null
-        })
-        val card = if (locked) null else LastCard.current(context)
-        set(title, card?.title); set(body, card?.text)
-        place()
-    }
-
-    private fun place(minute: Long = System.currentTimeMillis() / 60_000) {
-        val edge = context.dp(EDGE_DP)
-        column.translationX = (edge + wander(minute, 7, width - column.width - 2 * edge)).toFloat()
-        column.translationY = (edge + wander(minute, 11, height - column.height - 2 * edge)).toFloat()
-    }
-
-    companion object {
-        private const val EDGE_DP = 24
-
-        /** Where it is at [minute] within [room]: to the far end in [steps] minutes, and back. */
-        internal fun wander(minute: Long, steps: Int, room: Int): Int {
-            val at = (minute % (2 * steps)).toInt()
-            return maxOf(0, room) * (if (at <= steps) at else 2 * steps - at) / steps
         }
+        set(footer, listOfNotNull(
+            mic,
+            context.getString(GadgetService.stateLabel(DeviceBridge.current?.connection?.optString("state") ?: GadgetService.lastState))
+        ).joinToString(" · "))
+        val minuteOfDay = System.currentTimeMillis() / 60_000
+        column.translationX = ((minuteOfDay % 5) - 2).toFloat() * context.dp(2)
+        column.translationY = (((minuteOfDay / 5) % 5) - 2).toFloat() * context.dp(2)
     }
 }
 
