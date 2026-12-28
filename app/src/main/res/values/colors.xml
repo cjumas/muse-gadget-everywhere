@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Brand world: near-black stage, brand-blue accent, traffic-light status.
-     Must stay in sync with the banner / social preview (#6EB4FF). -->
+     Must stay in sync with the banner / social preview (#FF7A00). -->
 <resources>
-    <color name="bg">#101014</color>
-    <color name="surface">#1B1D24</color>
-    <color name="surface_hi">#262932</color>
-    <color name="line">#2C2F3A</color>
-    <color name="accent">#6EB4FF</color>
-    <color name="accent_ink">#0A1626</color>
+    <color name="bg">#0A0A0A</color>
+    <color name="surface">#1A120B</color>
+    <color name="surface_hi">#2B1A0E</color>
+    <color name="line">#FF7A00</color>
+    <color name="accent">#FF7A00</color>
+    <color name="accent_ink">#000000</color>
     <color name="ink">#F2F3F5</color>
     <color name="ink_dim">#9BA0AE</color>
     <color name="ink_faint">#9BA0AE</color>
