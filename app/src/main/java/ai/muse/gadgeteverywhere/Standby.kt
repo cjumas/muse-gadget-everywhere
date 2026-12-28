@@ -84,6 +84,7 @@ object StandbyInfo {
 /** Top half: huge two-line clock HH over MM plus date. Bottom half: weather / schedule / stocks cards.
  *  Black with orange-white volleyball styling, no emoji. */
 class StandbyView(context: Context) : FrameLayout(context) {
+    companion object { fun wander(step: Long, seed: Int, max: Int): Int { if (max<=0) return 0; val period=2L*max; val x=((step*7+seed)%period).toInt(); return if(x<=max) x else 2*max-x } }
     private val orange = Color.rgb(255, 122, 0)
     private val column = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
